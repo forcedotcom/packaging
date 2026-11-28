@@ -1,3 +1,12 @@
+## [5.0.35](https://github.com/forcedotcom/packaging/compare/5.0.34...5.0.35) (2026-11-28)
+
+
+### Bug Fixes
+
+* **deps:** bump jszip from 3.10.1 to 3.10.2 ([a65a034](https://github.com/forcedotcom/packaging/commit/a65a034c7e931120ec26b01a5046d804e7df7036))
+
+
+
 ## [5.0.34](https://github.com/forcedotcom/packaging/compare/5.0.33...5.0.34) (2026-11-21)
 
 
