@@ -1,3 +1,12 @@
+## [5.0.36](https://github.com/forcedotcom/packaging/compare/5.0.35...5.0.36) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** bump fast-xml-parser from 5.12.0 to 5.12.1 ([fdfba53](https://github.com/forcedotcom/packaging/commit/fdfba53deeab775c1c3777aeb1a57b7b13cb086c))
+
+
+
 ## [5.0.35](https://github.com/forcedotcom/packaging/compare/5.0.34...5.0.35) (2026-11-28)
 
 
