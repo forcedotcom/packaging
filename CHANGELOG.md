@@ -1,3 +1,12 @@
+## [5.0.37](https://github.com/forcedotcom/packaging/compare/5.0.36...5.0.37) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** bump websocket-driver from 0.8.0 to 0.8.3 ([a43c007](https://github.com/forcedotcom/packaging/commit/a43c0074756d43d46cebd306cc5c020ce62ed15e))
+
+
+
 ## [5.0.36](https://github.com/forcedotcom/packaging/compare/5.0.35...5.0.36) (2026-12-05)
 
 
