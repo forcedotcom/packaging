@@ -1,3 +1,12 @@
+## [5.0.38](https://github.com/forcedotcom/packaging/compare/5.0.37...5.0.38) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** bump cross-spawn from 7.0.6 to 7.1.2 ([4196330](https://github.com/forcedotcom/packaging/commit/41963308df7a4a12c60296c494c1e8aa7c528f90))
+
+
+
 ## [5.0.37](https://github.com/forcedotcom/packaging/compare/5.0.36...5.0.37) (2026-12-05)
 
 
