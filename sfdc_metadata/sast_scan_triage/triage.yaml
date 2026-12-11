@@ -1,0 +1,11 @@
+not_exploitable:
+  - id: src/package/packageAuthorization.ts:384d585a2752fe2f9e6b5ec065dee3e36867da82cb2978be8a6d39c038f94b07
+    justification: >-
+      This query interpolates `subscriberOrg`, which normalizeSubscriberOrg() first requires to
+      start with `00D` and pass validateSalesforceId (15 or 18 ASCII alphanumeric characters),
+      so SOQL metacharacters cannot reach the query.
+  - id: src/package/packageAuthorization.ts:38d5c7192929c703536bc2a331c49ad7653a45b94e3fe777e90943ff20241b40
+    justification: >-
+      This query interpolates `subscriberPackageId`, which the constructor first requires to
+      start with `033` and pass validateSalesforceId (15 or 18 ASCII alphanumeric characters),
+      so SOQL metacharacters cannot reach the query.
