@@ -29,7 +29,8 @@ import {
 } from '../interfaces';
 
 Messages.importMessagesDirectory(__dirname);
-const messages = Messages.loadMessages('@salesforce/packaging', 'package');
+const messages = Messages.loadMessages('@salesforce/packaging', 'package_create');
+const packageMessages = Messages.loadMessages('@salesforce/packaging', 'package');
 
 type Package2Request = Pick<
   PackagingSObjects.Package2,
@@ -97,10 +98,10 @@ export function validateDistributionType(
     return;
   }
   if (connection.getApiVersion() < DISTRIBUTION_TYPE_MIN_API_VERSION) {
-    throw messages.createError('distributionTypeApiPriorTo68Error');
+    throw packageMessages.createError('distributionTypeApiPriorTo68Error');
   }
   if (!SETTABLE_DISTRIBUTION_TYPES.includes(distributionType)) {
-    throw messages.createError('invalidDistributionTypeError', [distributionType]);
+    throw packageMessages.createError('invalidDistributionTypeError', [distributionType]);
   }
 }
 
@@ -116,11 +117,17 @@ export async function createPackage(
     .sobject('Package2')
     .create(request)
     .catch((err) => {
+      if (isPackagingNotEnabledError(err)) {
+        throw messages.createError('createPackagingNotEnabledOnOrg');
+      }
       const error = err instanceof Error ? err : new Error(typeof err === 'string' ? err : 'Unknown error');
       throw SfError.wrap(applyErrorAction(massageErrorMessage(error)));
     });
 
   if (!createResult.success) {
+    if (createResult.errors?.some((error) => isPackagingNotEnabledError(error))) {
+      throw messages.createError('createPackagingNotEnabledOnOrg');
+    }
     throw pkgUtils.combineSaveErrors('Package2', 'create', createResult.errors);
   }
 
@@ -139,3 +146,32 @@ const sanitizePackageCreateOptions = (options: PackageCreateOptions): PackageCre
   ...options,
   path: options.path.replace(/\/$/, ''),
 });
+
+/**
+ * Detects the tooling-API error thrown when a Dev Hub does not have second-generation
+ * packaging enabled and the Package2 entity is therefore not accessible. The Package2
+ * create REST endpoint (connection.tooling.sobject('Package2').create) 404s with a
+ * NOT_FOUND / "The requested resource does not exist" error. (This differs from the SOQL
+ * path used by package convert, which instead reports "sObject type 'Package2' is not
+ * supported" -- but package create never issues a SOQL query, so that form cannot occur
+ * here.)
+ *
+ * @param err the error (or jsforce SaveError) thrown by a Package2 tooling call
+ * @returns true if the error indicates Package2 is not supported on the org
+ */
+const isPackagingNotEnabledError = (err: unknown): boolean => {
+  let name = '';
+  let msg: string;
+  if (err instanceof Error) {
+    name = err.name;
+    msg = err.message;
+  } else if (typeof err === 'object' && err !== null) {
+    // jsforce SaveError objects are plain objects that carry `errorCode`/`statusCode` and `message`.
+    const e = err as { errorCode?: string; statusCode?: string; message?: string };
+    name = String(e.errorCode ?? e.statusCode ?? '');
+    msg = typeof e.message === 'string' ? e.message : '';
+  } else {
+    msg = String(err);
+  }
+  return name === 'NOT_FOUND' && msg.includes('The requested resource does not exist');
+};

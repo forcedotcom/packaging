@@ -18,7 +18,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect } from 'chai';
 import { instantiateContext, MockTestOrgData, restoreContext, stubContext } from '@salesforce/core/testSetup';
-import { Connection, Lifecycle, Messages, SfProject } from '@salesforce/core';
+import {
+  ConfigAggregator,
+  Connection,
+  Lifecycle,
+  Messages,
+  ScratchOrgSettingsGenerator,
+  SfProject,
+} from '@salesforce/core';
 import { Duration } from '@salesforce/kit';
 import {
   convertPackage,
@@ -108,6 +115,34 @@ describe('packageConvert', () => {
       expect(typeof request.VersionInfo).to.equal('string');
     });
 
+    for (const [configValue, expectedValue] of [
+      ['true', true],
+      ['false', false],
+    ]) {
+      it(`should honor the configured record type capitalization setting when set to ${configValue}`, async () => {
+        const warningSpy = $$.SANDBOX.spy(Lifecycle.prototype, 'emitWarning');
+        const extractSpy = $$.SANDBOX.spy(ScratchOrgSettingsGenerator.prototype, 'extract');
+        const configAggregatorCreateStub = $$.SANDBOX.stub(ConfigAggregator, 'create').resolves({
+          getInfo: () => ({ value: configValue }),
+        } as unknown as ConfigAggregator);
+        const scratchDefPath = path.join(os.tmpdir(), `scratch-${configValue}.json`);
+        await fs.promises.writeFile(scratchDefPath, '{}');
+
+        await createPackageVersionCreateRequest(
+          { definitionfile: scratchDefPath },
+          '0Ho3i000000Gmj6CAC',
+          '54.0',
+          undefined
+        );
+
+        expect(warningSpy.called).to.equal(false);
+        expect((extractSpy.firstCall.thisValue as { capitalizeRecordTypes: boolean }).capitalizeRecordTypes).to.equal(
+          expectedValue
+        );
+        expect(configAggregatorCreateStub.calledWith({ projectPath: undefined })).to.equal(true);
+      });
+    }
+
     it('should return a valid request including seed metadata', async () => {
       $$.inProject(true);
       const hasSeedMdSpy = $$.SANDBOX.spy(MetadataResolver.prototype, 'resolveMetadata');
@@ -137,7 +172,6 @@ describe('packageConvert', () => {
       // the most we can assert about VersionInfo because it is a zip file string representation, which changes with time
       expect(typeof request.VersionInfo).to.equal('string');
 
-       
       const seedMD = hasSeedMdSpy.firstCall.args[0];
       expect(seedMD).to.equal('seed');
     });
@@ -213,6 +247,133 @@ describe('packageConvert', () => {
       // Verify it was NOT called for the unpackaged directory
       const unpackagedCall = resolveMetadataSpy.getCalls().find((call) => call.args[0] === 'unpackaged-md');
       expect(unpackagedCall).to.be.undefined;
+    });
+
+    it('should fail fast when unpackagedMetadata is declared without a package property and codecoverage is enabled', async () => {
+      $$.inProject(true);
+      const project = SfProject.getInstance();
+
+      await fs.promises.mkdir(path.join(project.getPath(), 'force-app'), { recursive: true });
+
+      // packageDirectories entry declares unpackagedMetadata but omits `package`
+      project.getSfProjectJson().set('packageDirectories', [
+        {
+          path: 'force-app',
+          unpackagedMetadata: { path: 'unpackaged-md' },
+        },
+      ]);
+      await project.getSfProjectJson().write();
+
+      try {
+        await createPackageVersionCreateRequest({ codecoverage: true }, '0Ho3i000000Gmj6CAC', '60.0', project);
+        expect.fail('expected createPackageVersionCreateRequest to throw');
+      } catch (e) {
+        const error = e as Error & { name: string };
+        expect(error.name).to.equal('MissingPackagePropertyForDirectoryError');
+        expect(error.message).to.include('unpackagedMetadata');
+      }
+    });
+
+    it('should fail fast when apexTestAccess is declared without a package property and codecoverage is enabled', async () => {
+      $$.inProject(true);
+      const project = SfProject.getInstance();
+
+      await fs.promises.mkdir(path.join(project.getPath(), 'force-app'), { recursive: true });
+
+      // packageDirectories entry declares apexTestAccess but omits `package`
+      project.getSfProjectJson().set('packageDirectories', [
+        {
+          path: 'force-app',
+          apexTestAccess: {
+            permissionSets: ['Test_Permission_Set'],
+            permissionSetLicenses: ['TestPsl'],
+          },
+        },
+      ]);
+      await project.getSfProjectJson().write();
+
+      try {
+        await createPackageVersionCreateRequest({ codecoverage: true }, '0Ho3i000000Gmj6CAC', '60.0', project);
+        expect.fail('expected createPackageVersionCreateRequest to throw');
+      } catch (e) {
+        const error = e as Error & { name: string };
+        expect(error.name).to.equal('MissingPackagePropertyForDirectoryError');
+        expect(error.message).to.include('apexTestAccess');
+      }
+    });
+
+    it('should fail fast when the package property has no matching packageAliases entry and codecoverage is enabled', async () => {
+      $$.inProject(true);
+      const project = SfProject.getInstance();
+
+      await fs.promises.mkdir(path.join(project.getPath(), 'force-app'), { recursive: true });
+
+      // package is declared but its alias is absent from packageAliases, so it can't be resolved
+      project.getSfProjectJson().set('packageDirectories', [
+        {
+          path: 'force-app',
+          package: 'UnknownPackageAlias',
+          unpackagedMetadata: { path: 'unpackaged-md' },
+        },
+      ]);
+      await project.getSfProjectJson().write();
+
+      try {
+        await createPackageVersionCreateRequest({ codecoverage: true }, '0Ho3i000000Gmj6CAC', '60.0', project);
+        expect.fail('expected createPackageVersionCreateRequest to throw');
+      } catch (e) {
+        const error = e as Error & { name: string };
+        expect(error.name).to.equal('UnresolvedPackageAliasForDirectoryError');
+        expect(error.message).to.include('UnknownPackageAlias');
+        expect(error.message).to.include('unpackagedMetadata');
+      }
+    });
+
+    it('should NOT fail fast when a property is declared without a package property but codecoverage is disabled', async () => {
+      $$.inProject(true);
+      const project = SfProject.getInstance();
+
+      await fs.promises.mkdir(path.join(project.getPath(), 'force-app'), { recursive: true });
+
+      project.getSfProjectJson().set('packageDirectories', [
+        {
+          path: 'force-app',
+          unpackagedMetadata: { path: 'unpackaged-md' },
+        },
+      ]);
+      await project.getSfProjectJson().write();
+
+      // codecoverage disabled: these properties are never consumed, so no error is raised
+      const request = await createPackageVersionCreateRequest(
+        { codecoverage: false },
+        '0Ho3i000000Gmj6CAC',
+        '60.0',
+        project
+      );
+      expect(request.Package2Id).to.equal('0Ho3i000000Gmj6CAC');
+    });
+
+    it('should NOT fail fast for a plain source directory without these properties or a package property', async () => {
+      $$.inProject(true);
+      const project = SfProject.getInstance();
+
+      await fs.promises.mkdir(path.join(project.getPath(), 'force-app'), { recursive: true });
+
+      // Ordinary source directory: no package, no unpackagedMetadata/apexTestAccess — must not trip the guard
+      project.getSfProjectJson().set('packageDirectories', [
+        {
+          path: 'force-app',
+        },
+      ]);
+      await project.getSfProjectJson().write();
+
+      const request = await createPackageVersionCreateRequest(
+        { codecoverage: true },
+        '0Ho3i000000Gmj6CAC',
+        '60.0',
+        project
+      );
+      expect(request.Package2Id).to.equal('0Ho3i000000Gmj6CAC');
     });
 
     it('should set apexTestAccess permissions in package2descriptor.json when codecoverage is enabled', async () => {
@@ -332,7 +493,7 @@ describe('packageConvert', () => {
       );
 
       // Verify resolveMetadata was called with the project config path
-       
+
       const seedMD = hasSeedMdSpy.firstCall.args[0];
       expect(seedMD).to.equal('seed');
 
@@ -355,7 +516,7 @@ describe('packageConvert', () => {
         return typeof filePath === 'string' && filePath.includes('package2-descriptor.json');
       });
       expect(descriptorWriteCall).to.not.be.undefined;
-       
+
       const descriptorContent = descriptorWriteCall?.args[1];
       expect(descriptorContent).to.not.have.string('seedMetadata');
     });
@@ -412,7 +573,7 @@ describe('packageConvert', () => {
       );
 
       // Verify resolveMetadata was called with the CLI path, not the project config path
-       
+
       const seedMD = hasSeedMdSpy.firstCall.args[0];
       expect(seedMD).to.equal('seed-cli');
       expect(seedMD).to.not.equal('seed');
@@ -436,7 +597,7 @@ describe('packageConvert', () => {
         return typeof filePath === 'string' && filePath.includes('package2-descriptor.json');
       });
       expect(descriptorWriteCall).to.not.be.undefined;
-       
+
       const descriptorContent = descriptorWriteCall?.args[1];
       expect(descriptorContent).to.not.have.string('seedMetadata');
     });
@@ -524,6 +685,87 @@ describe('packageConvert', () => {
         expect((e as Error).message).to.include('No subscriber package was found for seed id: 0Ho3i000000Gmj6CAC');
       }
     });
+
+    it('will throw an actionable error when the Dev Hub does not have 2GP enabled', async () => {
+      const notSupported = new Error(
+        "sObject type 'Package2' is not supported. If you are attempting to use a custom object, be sure to append the '__c' after the entity name. Please reference your WSDL or the describe call for the appropriate names."
+      );
+      notSupported.name = 'INVALID_TYPE';
+      const conn = {
+        tooling: {
+          query: () => {
+            throw notSupported;
+          },
+        },
+      } as unknown as Connection;
+
+      try {
+        await findOrCreatePackage2('0Ho3i000000Gmj6CAC', conn);
+        expect.fail('should have thrown');
+      } catch (e) {
+        expect((e as Error).message).to.equal(
+          "Can't convert package. The Dev Hub you specified doesn't have the Second-Generation Managed Packages setting enabled. Enable this setting on your Dev Hub, and try again."
+        );
+        // the raw INVALID_TYPE text must not leak to the user
+        expect((e as Error).message).to.not.include('is not supported');
+        expect((e as Error).name).to.not.equal('INVALID_TYPE');
+      }
+    });
+
+    it('will throw an actionable error when the Package2 create reports 2GP not supported', async () => {
+      const conn = await testOrg.getConnection();
+
+      $$.SANDBOX.stub(conn.tooling, 'query')
+        .onFirstCall()
+        // @ts-ignore
+        .resolves({ records: [] })
+        .onSecondCall()
+        // @ts-ignore
+        .resolves({ records: [{ Name: 'pkg', Description: 'desc', NamespacePrefix: 'ns' }] });
+      $$.SANDBOX.stub(conn.tooling, 'create').resolves({
+        errors: [{ errorCode: 'INVALID_TYPE', message: "sObject type 'Package2' is not supported." }],
+        success: false,
+        id: undefined,
+      });
+
+      try {
+        await findOrCreatePackage2('0Ho3i000000Gmj6CAC', conn);
+        expect.fail('should have thrown');
+      } catch (e) {
+        expect((e as Error).message).to.equal(
+          "Can't convert package. The Dev Hub you specified doesn't have the Second-Generation Managed Packages setting enabled. Enable this setting on your Dev Hub, and try again."
+        );
+        expect((e as Error).message).to.not.include('is not supported');
+      }
+    });
+  });
+
+  it('convertPackage surfaces the actionable 2GP-not-enabled error', async () => {
+    const notSupported = new Error("sObject type 'Package2' is not supported.");
+    notSupported.name = 'INVALID_TYPE';
+    const conn = {
+      tooling: {
+        query: () => {
+          throw notSupported;
+        },
+      },
+    } as unknown as Connection;
+
+    try {
+      await convertPackage('0Ho3i000000Gmj6CAC', conn, {
+        buildInstance: '',
+        installationKey: '',
+        definitionfile: '',
+        installationKeyBypass: true,
+        wait: Duration.minutes(1),
+      });
+      expect.fail('should have thrown');
+    } catch (e) {
+      expect((e as Error).message).to.equal(
+        "Can't convert package. The Dev Hub you specified doesn't have the Second-Generation Managed Packages setting enabled. Enable this setting on your Dev Hub, and try again."
+      );
+      expect((e as Error).message).to.not.include('is not supported');
+    }
   });
   it('will throw correct error when create call fails', async () => {
     const conn = await testOrg.getConnection();
@@ -570,7 +812,6 @@ describe('packageConvert', () => {
     };
 
     Lifecycle.getInstance().on(PackageEvents.convert.progress, async (data) => {
-       
       // @ts-ignore
       expect(data).to.deep.equal({
         id: '0Ho3i000000Gmj6YYY',

@@ -18,6 +18,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import {
+  ConfigAggregator,
   Connection,
   Lifecycle,
   Logger,
@@ -30,7 +31,7 @@ import {
   StatusResult,
   ScratchOrgSettingsGenerator,
 } from '@salesforce/core';
-import { camelCaseToTitleCase, Duration, env } from '@salesforce/kit';
+import { camelCaseToTitleCase, Duration, env, toBoolean } from '@salesforce/kit';
 import { isPackagingDirectory } from '@salesforce/core/project';
 import { Many, Optional } from '@salesforce/ts-types';
 import * as pkgUtils from '../utils/packageUtils';
@@ -65,7 +66,15 @@ export async function findOrCreatePackage2(
   project?: SfProject
 ): Promise<string> {
   const query = `SELECT Id, Name FROM Package2 WHERE ConvertedFromPackageId = '${seedPackage}'`;
-  const queryResult = (await connection.tooling.query<PackagingSObjects.Package2>(query)).records;
+  let queryResult;
+  try {
+    queryResult = (await connection.tooling.query<PackagingSObjects.Package2>(query)).records;
+  } catch (e) {
+    if (isPackage2NotSupportedError(e)) {
+      throw messages.createError('convertPackagingNotEnabledOnOrg');
+    }
+    throw e;
+  }
   if (queryResult?.length > 1) {
     const ids = queryResult.map((r) => r.Id);
     throw messages.createError('errorMoreThanOnePackage2WithSeed', [ids.join(', ')]);
@@ -100,6 +109,9 @@ export async function findOrCreatePackage2(
 
   const createResult = await connection.tooling.create('Package2', request);
   if (!createResult.success) {
+    if (createResult.errors?.some((error) => isPackage2NotSupportedError(error))) {
+      throw messages.createError('convertPackagingNotEnabledOnOrg');
+    }
     throw pkgUtils.combineSaveErrors('Package2', 'create', createResult.errors);
   }
 
@@ -218,7 +230,12 @@ export async function createPackageVersionCreateRequest(
     packageObject,
   });
 
-  const settingsGenerator = new ScratchOrgSettingsGenerator({ asDirectory: true });
+  const configAggregator = await ConfigAggregator.create({ projectPath: project?.getPath() });
+  const capitalizeRecordTypes = configAggregator.getInfo('org-capitalize-record-types').value as string | undefined;
+  const settingsGenerator = new ScratchOrgSettingsGenerator({
+    asDirectory: true,
+    capitalizeRecordTypes: capitalizeRecordTypes === undefined ? undefined : toBoolean(capitalizeRecordTypes),
+  });
   const definitionFile = context.definitionfile;
   let definitionFileJson: ScratchOrgInfo;
   if (definitionFile) {
@@ -252,6 +269,8 @@ export async function createPackageVersionCreateRequest(
   );
 
   if (context.codecoverage) {
+    assertPackagePropertiesAreResolvable(project);
+
     const unpackagedMetadataPath = packageDescriptorJson.unpackagedMetadata?.path;
     const hasUnpackaged = await new MetadataResolver().resolveMetadata(
       unpackagedMetadataPath,
@@ -326,6 +345,24 @@ function buildPackageDescriptorJson(args: {
     }
   }
   return descriptor;
+}
+
+// These properties only resolve when their packageDirectories entry has a `package` that maps to a
+// packageAliases key; otherwise they're silently dropped, so fail fast here instead.
+function assertPackagePropertiesAreResolvable(project?: SfProject): void {
+  const packageScopedProperties = ['unpackagedMetadata', 'apexTestAccess'] as const;
+  for (const dir of project?.getPackageDirectories() ?? []) {
+    const declared = packageScopedProperties.find((property) => property in dir);
+    if (!declared) continue;
+    if (!isPackagingDirectory(dir)) {
+      throw messages.createError('missingPackagePropertyForDirectory');
+    }
+    // Package directory entries support either an alias or a literal 0Ho ID for backward compatibility.
+    const resolvedPackageId = project?.getPackageIdFromAlias(dir.package) ?? dir.package;
+    if (!pkgUtils.validateIdNoThrow(pkgUtils.BY_LABEL.PACKAGE_ID, resolvedPackageId)) {
+      throw messages.createError('unresolvedPackageAliasForDirectory', [dir.package]);
+    }
+  }
 }
 
 async function createRequestObject(
@@ -403,7 +440,6 @@ async function pollForStatusWithInterval(
             // for multiple errors, display one per line prefixed with (x)
             if (results[0].Error.length > 1) {
               results[0].Error.forEach((error) => {
-                 
                 errors.push(`(${errors.length + 1}) ${error}`);
               });
               errors.unshift(messages.getMessage('versionCreateFailedWithMultipleErrors'));
@@ -456,3 +492,25 @@ const isStatusEqualTo = (
   results: PackageVersionCreateRequestResult[],
   statuses: Package2VersionStatus[] = []
 ): boolean => (!results?.length ? false : statuses.some((status) => results[0].Status === status));
+
+/**
+ * Detects the tooling-API error thrown when a Dev Hub does not have second-generation
+ * packaging enabled and the Package2 entity is therefore not accessible. The full server
+ * message may append custom-object WSDL boilerplate, so match on a substring (consistent
+ * with the handling in packageVersionRetrieve.ts).
+ *
+ * @param err the error thrown by a Package2 tooling call
+ * @returns true if the error indicates Package2 is not supported on the org
+ */
+const isPackage2NotSupportedError = (err: unknown): boolean => {
+  let msg: string;
+  if (err instanceof Error) {
+    msg = err.message;
+  } else if (typeof err === 'object' && err !== null && 'message' in err) {
+    // jsforce SaveError objects are plain objects that carry a `message` field.
+    msg = String(err.message);
+  } else {
+    msg = String(err);
+  }
+  return msg.includes("sObject type 'Package2' is not supported.");
+};
