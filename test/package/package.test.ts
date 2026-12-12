@@ -23,7 +23,7 @@ import { PackageUpdateOptions } from '../../src/interfaces';
 
 async function setupProject(setup: (project: SfProject) => void = () => {}) {
   // @ts-ignore
-   
+
   const project: SfProject = new SfProject('a');
   const packageDirectories = [
     {
@@ -275,6 +275,85 @@ describe('Package', () => {
         expect(e.message).to.include('recommended version').and.to.include('(04t)');
       }
     });
+
+    it('should update package DistributionType', async () => {
+      $$.inProject(true);
+      project = await setupProject((p) => {
+        p.getSfProjectJson().set('packageAliases', { mypkgalias: pkgId });
+      });
+
+      let objProvided = '';
+      let optsProvided: PackageUpdateOptions = { Id: '' };
+      const conn = {
+        tooling: {
+          update: (obj: string, opts: PackageUpdateOptions) => {
+            objProvided = obj;
+            optsProvided = opts;
+            return { success: true };
+          },
+        },
+        getApiVersion: () => '68.0',
+      } as unknown as Connection;
+
+      const pkg = new Package({ connection: conn, packageAliasOrId: pkgId, project });
+      const result = await pkg.update({
+        Id: pkgId,
+        DistributionType: 'Limited',
+      });
+      assert(result.success);
+      expect(objProvided).to.equal('Package2');
+      expect(optsProvided.Id).to.equal(pkgId);
+      expect(optsProvided.DistributionType).to.equal('Limited');
+    });
+
+    it('should error if DistributionType is defined for api version < 68.0', async () => {
+      $$.inProject(true);
+      project = await setupProject((p) => {
+        p.getSfProjectJson().set('packageAliases', { mypkgalias: pkgId });
+      });
+      const conn = {
+        tooling: {
+          update: () => {},
+        },
+        getApiVersion: () => '67.0',
+      } as unknown as Connection;
+      const pkg = new Package({ connection: conn, packageAliasOrId: pkgId, project });
+      try {
+        await pkg.update({
+          Id: pkgId,
+          DistributionType: 'PublicSecure',
+        });
+        expect.fail('The update did not throw an error when it should have');
+      } catch (e) {
+        assert(e instanceof Error);
+        expect(e.message).to.include('distribution type').and.to.include('68.0');
+      }
+    });
+
+    it('should error if DistributionType is not a CLI-settable value', async () => {
+      $$.inProject(true);
+      project = await setupProject((p) => {
+        p.getSfProjectJson().set('packageAliases', { mypkgalias: pkgId });
+      });
+      const conn = {
+        tooling: {
+          update: () => {},
+        },
+        getApiVersion: () => '68.0',
+      } as unknown as Connection;
+      const pkg = new Package({ connection: conn, packageAliasOrId: pkgId, project });
+      try {
+        await pkg.update({
+          Id: pkgId,
+          // 'Public' is a backend-only value and must be rejected by the CLI layer.
+          DistributionType: 'Public' as never,
+        });
+        expect.fail('The update did not throw an error when it should have');
+      } catch (e) {
+        assert(e instanceof Error);
+        expect(e.message).to.include('PublicSecure').and.to.include('Limited');
+      }
+    });
   });
 
   describe('lazy load package data', () => {
@@ -296,6 +375,43 @@ describe('Package', () => {
       expect(pkg.getId()).to.equal(pkgId);
       expect(await pkg.getType()).to.equal('Unlocked');
       expect(pkg['packageData']).to.be.ok;
+    });
+
+    it('should return the subscriber package ID', async () => {
+      $$.inProject(true);
+      project = await setupProject((p) => {
+        p.getSfProjectJson().set('packageAliases', { mypkgalias: pkgId });
+      });
+      const conn = {
+        tooling: {
+          sobject: () => ({
+            retrieve: () => ({ Id: pkgId, SubscriberPackageId: '033000000000001AAA' }),
+          }),
+        },
+      } as unknown as Connection;
+
+      const pkg = new Package({ connection: conn, packageAliasOrId: pkgId, project });
+      expect(await pkg.getSubscriberPackageId()).to.equal('033000000000001AAA');
+    });
+
+    it('should error when the subscriber package ID is missing', async () => {
+      $$.inProject(true);
+      project = await setupProject((p) => {
+        p.getSfProjectJson().set('packageAliases', { mypkgalias: pkgId });
+      });
+      const conn = {
+        tooling: {
+          sobject: () => ({ retrieve: () => ({ Id: pkgId }) }),
+        },
+      } as unknown as Connection;
+
+      const pkg = new Package({ connection: conn, packageAliasOrId: pkgId, project });
+      try {
+        await pkg.getSubscriberPackageId();
+        expect.fail('Expected a missing subscriber package ID error');
+      } catch (error) {
+        expect((error as Error).message).to.equal(`The subscriber package ID for package ${pkgId} was not found.`);
+      }
     });
   });
 });
