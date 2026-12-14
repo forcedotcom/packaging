@@ -63,6 +63,32 @@ export type PackageUpdateOptions = {
   PackageErrorUsername?: string;
   AppAnalyticsEnabled?: boolean;
   RecommendedVersionId?: string;
+  DistributionType?: SettableDistributionType;
+};
+
+export type PackageAuthorizationOptions = {
+  connection: Connection;
+  subscriberPackageId?: string;
+};
+
+export type PackageAuthorizationRecord = {
+  Id: string;
+  SubscriberOrg: string;
+  SubscriberPackageId: string | null;
+  Status: 'Active' | 'Revoked';
+  CreatedDate: string;
+  CreatedById: string;
+  CreatedByUsername: string;
+};
+
+export type PackageAuthorizationAddResult = {
+  Id: string;
+  SubscriberOrg: string;
+};
+
+export type PackageAuthorizationRemoveResult = {
+  SubscriberOrg: string;
+  removed: boolean;
 };
 
 export type PackageIdType =
@@ -186,6 +212,96 @@ export type PackagePushScheduleResult = {
   Status: string;
 };
 
+export type PackageTrustLinkRequestOptions = {
+  // Org ID (starts with 00D) of the Verified Partner Business Org (PBO) to request a trust link to.
+  verifiedOrgId: string;
+};
+
+export type PackageTrustLinkRequestResult = {
+  // Id of the trust link record created on the authoring org.
+  LinkRequestId: string;
+  // Org ID of the Verified PBO the trust link was requested against.
+  VerifiedOrgId: string;
+  // Current state of the trust link (e.g. Pending).
+  Status: string;
+};
+
+export type PackageTrustLinkStatusResult = {
+  // Current state of the authoring org's trust link: 'Not Linked' when no link exists, otherwise one
+  // of the trust-link statuses (Pending, Accepted, Declined, Revoked, Failed).
+  Status: string;
+  // Whether a trust link record exists for the authoring org. false for the 'Not Linked' state.
+  linked: boolean;
+  // Id of the trust link record, when one exists.
+  LinkRequestId?: string;
+  // Org ID of the Verified PBO the trust link points to, when one exists.
+  VerifiedOrgId?: string;
+  // When the link was requested (record created), when one exists.
+  RequestedDate?: string;
+  // When the link was accepted/established, when set.
+  EstablishedDate?: string;
+  // When the link was revoked, when set.
+  RevokedDate?: string;
+};
+
+/** CLI --status values for `sf package trust link list` (PBO-admin). */
+export type PackageTrustLinkListStatusFilter = 'pending' | 'approved' | 'declined' | 'revoked';
+
+/** Tooling API values for PkgVrfyAuthOrgTrustRela.Status */
+export type PackageTrustLinkStatus = 'Pending' | 'Accepted' | 'Declined' | 'Revoked' | 'Failed';
+
+export type PackageTrustLinkRecord = {
+  Id: string;
+  AuthoringOrg: string;
+  VerifiedOrg: string;
+  Status: PackageTrustLinkStatus;
+  RequestedBy: string | null;
+  CreatedDate: string;
+  EstablishedDate: string | null;
+  RevokedDate: string | null;
+};
+
+export type PackageTrustLinkSelectorOptions = {
+  requestId?: string;
+  authoringOrgId?: string;
+};
+
+export type PackageTrustLinkApproveOptions = PackageTrustLinkSelectorOptions;
+export type PackageTrustLinkDenyOptions = PackageTrustLinkSelectorOptions;
+export type PackageTrustLinkRevokeOptions = PackageTrustLinkSelectorOptions;
+
+export type PackageTrustLinkApproveResult = {
+  LinkRequestId: string;
+  AuthoringOrgId: string;
+  VerifiedOrgId: string;
+  Status: 'Accepted';
+};
+
+export type PackageTrustLinkDenyResult = {
+  LinkRequestId: string;
+  AuthoringOrgId: string;
+  VerifiedOrgId: string;
+  Status: 'Declined';
+};
+
+export type PackageTrustLinkRevokeResult = {
+  LinkRequestId: string;
+  AuthoringOrgId: string;
+  VerifiedOrgId: string;
+  Status: 'Revoked';
+};
+
+export type PackageTrustLinkUnlinkResult = {
+  // Whether an existing trust link was found and removed. false when the org was already Not Linked.
+  removed: boolean;
+  // Id of the removed trust link record, when one existed.
+  LinkRequestId?: string;
+  // Org ID of the Verified PBO the removed trust link pointed to, when one existed.
+  VerifiedOrgId?: string;
+  // State of the trust link at the time it was removed, when one existed.
+  Status?: string;
+};
+
 export type PackagePushRequestReportQueryOptions = {
   packagePushRequestId: string;
 };
@@ -220,6 +336,25 @@ export type Package1Display = {
 
 export type PackageType = 'Managed' | 'Unlocked';
 
+/**
+ * The distribution type of a package, controlling install-time security.
+ *
+ * The Tooling API `Package2.DistributionType` field can hold any of these values, but only
+ * `PublicSecure` and `Limited` may be set from the CLI on create/update — `Public` is a backend-only
+ * state (the legacy default the backend assigns). See {@link SettableDistributionType} for the
+ * CLI-settable subset.
+ */
+export type DistributionType = 'Public' | 'PublicSecure' | 'Limited';
+
+/** The subset of {@link DistributionType} values a user may set via the CLI on create and update. */
+export type SettableDistributionType = Extract<DistributionType, 'PublicSecure' | 'Limited'>;
+
+/** The distribution type values a user may set via the CLI on create and update. */
+export const SETTABLE_DISTRIBUTION_TYPES: readonly SettableDistributionType[] = ['PublicSecure', 'Limited'];
+
+/** Minimum Tooling API version that supports the `Package2.DistributionType` field. */
+export const DISTRIBUTION_TYPE_MIN_API_VERSION = '68.0';
+
 export type PackageCreateOptions = {
   name: string;
   description: string;
@@ -228,6 +363,7 @@ export type PackageCreateOptions = {
   packageType: PackageType;
   errorNotificationUsername: string;
   path: string;
+  distributionType?: SettableDistributionType;
 };
 
 export type PackageDescriptorJson = Partial<NamedPackagingDir> &
