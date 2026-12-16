@@ -1,3 +1,12 @@
+## [5.1.1](https://github.com/forcedotcom/packaging/compare/5.1.0...5.1.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps:** bump semver from 5.7.2 to 5.7.3 ([aef4b71](https://github.com/forcedotcom/packaging/commit/aef4b711e455386e86c8c535fd11f667d606141c))
+
+
+
 # [5.1.0](https://github.com/forcedotcom/packaging/compare/5.0.38...5.1.0) (2026-12-14)
 
 
