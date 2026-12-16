@@ -383,6 +383,7 @@ export type PackageDescriptorJson = Partial<NamedPackagingDir> &
     packageId: string;
     versionName: string;
     language?: string;
+    definitionFileProvided: boolean;
   }>;
 
 export type PackageVersionCreateRequest = {

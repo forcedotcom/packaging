@@ -38,6 +38,8 @@ import * as pkgUtils from '../utils/packageUtils';
 import {
   cleanPackageDescriptorJson,
   copyDescriptorProperties,
+  DEFINITION_FILE,
+  DESCRIPTOR_FILE,
   generatePackageAliasEntry,
   uniqid,
   resolveBuildUserPermissions,
@@ -312,11 +314,16 @@ export async function createPackageVersionCreateRequest(
 
   packageDescriptorJson = resolveBuildUserPermissions(packageDescriptorJson, context.codecoverage ?? false);
   packageDescriptorJson = cleanPackageDescriptorJson(packageDescriptorJson);
+  // set after cleaning, so a value typed into sfdx-project.json can never override the CLI's value
+  packageDescriptorJson.definitionFileProvided = Boolean(definitionFile);
 
   await fs.promises.writeFile(
-    path.join(packageVersBlobDirectory, 'package2-descriptor.json'),
+    path.join(packageVersBlobDirectory, DESCRIPTOR_FILE),
     JSON.stringify(packageDescriptorJson, undefined, 2)
   );
+  if (definitionFile) {
+    await fs.promises.copyFile(definitionFile, path.join(packageVersBlobDirectory, DEFINITION_FILE));
+  }
   // Zip the Version Info and package.zip files into another zip
   await pkgUtils.zipDir(packageVersBlobDirectory, packageVersBlobZipFile);
 

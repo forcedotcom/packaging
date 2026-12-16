@@ -558,6 +558,102 @@ describe('Package Version Create', () => {
     expect(definitionContent).to.equal(scratchOrgDefFileContent);
   });
 
+  describe('definitionFileProvided in package2-descriptor.json', () => {
+    const defFileName = 'config/project-scratch-def.json';
+    const minimalPackageXml =
+      '<?xml version="1.0"?><Package xmlns="http://soap.sforce.com/2006/04/metadata"><types><members>MyApexClass</members><name>ApexClass</name></types><version>58.0</version></Package>';
+
+    const stubFs = (): void => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      $$.SANDBOX.stub(fs.promises, 'readFile').callsFake((filePath: any) => {
+        const pathStr = String(filePath);
+        if (pathStr === defFileName) return Promise.resolve('{ "language": "en_US" }');
+        if (pathStr.endsWith('package.xml')) return Promise.resolve(minimalPackageXml);
+        return Promise.resolve('');
+      });
+      $$.SANDBOX.stub(fs.promises, 'copyFile').callsFake(async (src: fs.PathLike, dest: fs.PathLike) => {
+        if (String(src) === defFileName) await fs.promises.writeFile(dest, '{ "language": "en_US" }');
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      $$.SANDBOX.stub(MetadataResolver.prototype, 'generateMDFolderForArtifact' as any).resolves();
+      $$.SANDBOX.stub(fs, 'existsSync').returns(true);
+    };
+
+    const getZip = async (): Promise<JSZip> => {
+      const request = packageCreateStub.firstCall.args[1] as { VersionInfo: string };
+      return JSZip.loadAsync(request.VersionInfo, { base64: true });
+    };
+
+    const getDescriptor = async (zip: JSZip): Promise<Record<string, unknown>> =>
+      JSON.parse(await zip.file('package2-descriptor.json')!.async('string')) as Record<string, unknown>;
+
+    it('is true and the definition file is in the zip when --definition-file is used', async () => {
+      stubFs();
+      await new PackageVersionCreate({
+        connection,
+        project,
+        definitionfile: defFileName,
+        packageId,
+      }).createPackageVersion();
+      const zip = await getZip();
+      expect((await getDescriptor(zip)).definitionFileProvided).to.equal(true);
+      expect(zip.file('scratch-org-definition.json')).to.not.be.null;
+    });
+
+    it('is true when the definition file comes only from sfdx-project.json', async () => {
+      stubFs();
+      project.getSfProjectJson().set('packageDirectories', [
+        {
+          path: 'force-app',
+          package: 'TEST',
+          versionName: 'ver 0.1',
+          versionNumber: '0.1.0.NEXT',
+          default: true,
+          definitionFile: defFileName,
+        },
+      ]);
+      await new PackageVersionCreate({
+        connection,
+        project,
+        packageId,
+        skipancestorcheck: true,
+      }).createPackageVersion();
+      const zip = await getZip();
+      expect((await getDescriptor(zip)).definitionFileProvided).to.equal(true);
+      expect(zip.file('scratch-org-definition.json')).to.not.be.null;
+    });
+
+    it('is false and there is no definition file in the zip when no definition file is used', async () => {
+      stubFs();
+      await new PackageVersionCreate({ connection, project, packageId }).createPackageVersion();
+      const zip = await getZip();
+      expect((await getDescriptor(zip)).definitionFileProvided).to.equal(false);
+      expect(zip.file('scratch-org-definition.json')).to.be.null;
+    });
+
+    it('cannot be overridden by a value typed into sfdx-project.json', async () => {
+      stubFs();
+      project.getSfProjectJson().set('packageDirectories', [
+        {
+          path: 'force-app',
+          package: 'TEST',
+          versionName: 'ver 0.1',
+          versionNumber: '0.1.0.NEXT',
+          default: true,
+          definitionFileProvided: false,
+        } as PackageDir,
+      ]);
+      await new PackageVersionCreate({
+        connection,
+        project,
+        definitionfile: defFileName,
+        packageId,
+        skipancestorcheck: true,
+      }).createPackageVersion();
+      expect((await getDescriptor(await getZip())).definitionFileProvided).to.equal(true);
+    });
+  });
+
   it('should set packageMetadataPermissions in package2descriptor.json when specified in sfdx-project.json ', async () => {
     project.getSfProjectJson().set('packageDirectories', [
       {
