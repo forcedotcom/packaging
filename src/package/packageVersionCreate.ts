@@ -46,6 +46,8 @@ import {
   BY_LABEL,
   copyDescriptorProperties,
   copyDir,
+  DEFINITION_FILE,
+  DESCRIPTOR_FILE,
   getPackageVersionId,
   getPackageVersionNumber,
   uniqid,
@@ -71,8 +73,6 @@ import { BuildNumberToken, VersionNumber } from './versionNumber';
 
 Messages.importMessagesDirectory(__dirname);
 const messages = Messages.loadMessages('@salesforce/packaging', 'package_version_create');
-const DESCRIPTOR_FILE = 'package2-descriptor.json';
-const DEFINITION_FILE = 'scratch-org-definition.json';
 
 export class PackageVersionCreate {
   private apiVersionFromPackageXml: string | undefined;
@@ -483,6 +483,8 @@ export class PackageVersionCreate {
       delete packageDescriptorJson.ancestorVersion;
     }
     packageDescriptorJson.ancestorId = ancestorId;
+    // set last so a value typed into sfdx-project.json can never override the CLI's value
+    packageDescriptorJson.definitionFileProvided = Boolean(definitionFile);
 
     await fs.promises.writeFile(
       path.join(packageVersBlobDirectory, DESCRIPTOR_FILE),
