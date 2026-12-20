@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import { instantiateContext, MockTestOrgData, restoreContext, stubContext } from '@salesforce/core/testSetup';
 import {
   ConfigAggregator,
@@ -439,6 +440,48 @@ describe('packageConvert', () => {
       expect(package2DescriptorJson).to.have.string('AnotherTestPsl');
       // apexTestAccess should be removed from the descriptor
       expect(package2DescriptorJson).to.not.have.string('apexTestAccess');
+    });
+
+    describe('definitionFileProvided in package2-descriptor.json', () => {
+      const descriptorFromSpy = (spy: sinon.SinonSpy): Record<string, unknown> => {
+        const call = spy.getCalls().find((c) => String(c.args[0]).includes('package2-descriptor.json'));
+        expect(call).to.not.be.undefined;
+        return JSON.parse(String(call?.args[1])) as Record<string, unknown>;
+      };
+
+      it('is true and copies the definition file into the zip when a definition file is used', async () => {
+        $$.inProject(true);
+        const dir = path.join(os.tmpdir(), 'config-def-provided');
+        await fs.promises.mkdir(dir, { recursive: true });
+        const scratchDefPath = path.join(dir, 'scratch.json');
+        await fs.promises.writeFile(scratchDefPath, JSON.stringify({ orgName: 'test org', edition: 'Developer' }));
+        const writeFileSpy = $$.SANDBOX.spy(fs.promises, 'writeFile');
+        const copyFileSpy = $$.SANDBOX.spy(fs.promises, 'copyFile');
+
+        await createPackageVersionCreateRequest(
+          { definitionfile: scratchDefPath },
+          '0Ho3i000000Gmj6CAC',
+          '54.0',
+          undefined
+        );
+
+        expect(descriptorFromSpy(writeFileSpy).definitionFileProvided).to.equal(true);
+        const copied = copyFileSpy.getCalls().find((c) => String(c.args[1]).endsWith('scratch-org-definition.json'));
+        expect(copied?.args[0]).to.equal(scratchDefPath);
+      });
+
+      it('is false and copies no definition file when none is used', async () => {
+        $$.inProject(true);
+        const writeFileSpy = $$.SANDBOX.spy(fs.promises, 'writeFile');
+        const copyFileSpy = $$.SANDBOX.spy(fs.promises, 'copyFile');
+
+        await createPackageVersionCreateRequest({}, '0Ho3i000000Gmj6CAC', '54.0', undefined);
+
+        expect(descriptorFromSpy(writeFileSpy).definitionFileProvided).to.equal(false);
+        expect(copyFileSpy.getCalls().some((c) => String(c.args[1]).endsWith('scratch-org-definition.json'))).to.equal(
+          false
+        );
+      });
     });
 
     it('should use seedMetadata from project configuration when CLI option not provided', async () => {

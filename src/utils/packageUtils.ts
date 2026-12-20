@@ -32,6 +32,9 @@ Messages.importMessagesDirectory(__dirname);
 const messages = Messages.loadMessages('@salesforce/packaging', 'pkg_utils');
 
 export const VERSION_NUMBER_SEP = '.';
+// names of the files in the VersionInfo zip that the server reads
+export const DESCRIPTOR_FILE = 'package2-descriptor.json';
+export const DEFINITION_FILE = 'scratch-org-definition.json';
 const INVALID_TYPE_REGEX = /[\w]*(sObject type '[A-Za-z]*Package[2]?[A-Za-z]*' is not supported)[\w]*/im;
 const ID_REGISTRY = [
   {
@@ -618,7 +621,8 @@ export function isPackageDirectoryEffectivelyEmpty(directory: string): boolean {
  * Cleans client-side-only attribute(s) from the packageDescriptorJSON so it can go to API
  */
 export function cleanPackageDescriptorJson(packageDescriptorJson: PackageDescriptorJson): PackageDescriptorJson {
-  // properties only used by the client side
+  // properties only used by the client side.
+  // Do NOT add definitionFileProvided here: the server needs it to know whether a definition file was used.
   const clientOnlyProps = [
     'default',
     'includeProfileUserLicenses',
