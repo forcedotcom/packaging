@@ -15,11 +15,46 @@
  */
 import { Connection, Lifecycle, Messages, SfError, SfProject, PollingClient, StatusResult } from '@salesforce/core';
 import { Duration } from '@salesforce/kit';
-import { BundleSObjects, BundleInstallOptions } from '../interfaces';
+import { BundleSObjects, BundleInstallByExternalIdOptions, LegacyBundleInstallOptions } from '../interfaces';
 import { massageErrorMessage } from '../utils/bundleUtils';
 
 Messages.importMessagesDirectory(__dirname);
 const messages = Messages.loadMessages('@salesforce/packaging', 'bundle_install');
+
+// PkgBundleVersionInstallReq.ExternalId exists from API version 69.0.
+const EXTERNAL_ID_MIN_API_VERSION = '69.0';
+
+const supportsExternalId = (connection: Connection): boolean =>
+  Number(connection.getApiVersion()) >= Number(EXTERNAL_ID_MIN_API_VERSION);
+
+// 8-4-4-4-12 hexadecimal digits, for example 1b4e28ba-2fa1-11d2-883f-0016d3cca427.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const installRequestFields = (connection: Connection): string =>
+  [
+    'Id',
+    'InstallStatus',
+    'PackageBundleVersionId',
+    'DevelopmentOrganization',
+    ...(supportsExternalId(connection) ? ['ExternalId'] : []),
+    'ValidationError',
+    'CreatedDate',
+    'CreatedById',
+  ].join(', ');
+
+const toInstallReqResult = (
+  record: BundleSObjects.PkgBundleVersionInstallQueryRecord
+): BundleSObjects.PkgBundleVersionInstallReqResult => ({
+  Id: record.Id,
+  InstallStatus: record.InstallStatus,
+  PackageBundleVersionId: record.PackageBundleVersionId ?? '',
+  DevelopmentOrganization: record.DevelopmentOrganization ?? '',
+  ...(record.ExternalId ? { ExternalId: record.ExternalId } : {}),
+  ValidationError: record.ValidationError ?? '',
+  CreatedDate: record.CreatedDate ?? '',
+  CreatedById: record.CreatedById ?? '',
+  Error: record.Error,
+});
 
 export class PackageBundleInstall {
   public static async getInstallStatus(
@@ -28,8 +63,7 @@ export class PackageBundleInstall {
   ): Promise<BundleSObjects.PkgBundleVersionInstallReqResult> {
     try {
       const query =
-        'SELECT Id, InstallStatus, PackageBundleVersionId, DevelopmentOrganization, ValidationError, ' +
-        'CreatedDate, CreatedById ' +
+        `SELECT ${installRequestFields(connection)} ` +
         `FROM PkgBundleVersionInstallReq WHERE Id = '${installRequestId}'`;
 
       const queryResult = await connection.autoFetchQuery<BundleSObjects.PkgBundleVersionInstallQueryRecord>(query, {
@@ -40,18 +74,7 @@ export class PackageBundleInstall {
         throw new Error(messages.getMessage('failedToGetPackageBundleInstallStatus'));
       }
 
-      const record = queryResult.records[0];
-
-      return {
-        Id: record.Id,
-        InstallStatus: record.InstallStatus,
-        PackageBundleVersionId: record.PackageBundleVersionId ?? '',
-        DevelopmentOrganization: record.DevelopmentOrganization ?? '',
-        ValidationError: record.ValidationError ?? '',
-        CreatedDate: record.CreatedDate ?? '',
-        CreatedById: record.CreatedById ?? '',
-        Error: record.Error,
-      };
+      return toInstallReqResult(queryResult.records[0]);
     } catch (err) {
       const error =
         err instanceof Error ? err : new Error(messages.getMessage('failedToGetPackageBundleInstallStatus'));
@@ -64,10 +87,7 @@ export class PackageBundleInstall {
     status?: BundleSObjects.PkgBundleVersionInstallReqStatus,
     createdLastDays?: number
   ): Promise<BundleSObjects.PkgBundleVersionInstallReqResult[]> {
-    let query =
-      'SELECT Id, InstallStatus, PackageBundleVersionId, DevelopmentOrganization, ValidationError, ' +
-      'CreatedDate, CreatedById ' +
-      'FROM PkgBundleVersionInstallReq';
+    let query = `SELECT ${installRequestFields(connection)} FROM PkgBundleVersionInstallReq`;
     if (status && createdLastDays) {
       query += ` WHERE InstallStatus = '${status}' AND CreatedDate = LAST_N_DAYS: ${createdLastDays}`;
     } else if (status) {
@@ -78,32 +98,36 @@ export class PackageBundleInstall {
     const queryResult = await connection.autoFetchQuery<BundleSObjects.PkgBundleVersionInstallQueryRecord>(query, {
       tooling: true,
     });
-    return queryResult.records.map((record) => ({
-      Id: record.Id,
-      InstallStatus: record.InstallStatus,
-      PackageBundleVersionId: record.PackageBundleVersionId ?? '',
-      DevelopmentOrganization: record.DevelopmentOrganization ?? '',
-      ValidationError: record.ValidationError ?? '',
-      CreatedDate: record.CreatedDate ?? '',
-      CreatedById: record.CreatedById ?? '',
-      Error: record.Error,
-    }));
+    return queryResult.records.map(toInstallReqResult);
   }
 
-  public static async installBundle(
+  // The external ID overload comes last: inferred types, such as Parameters<> and sinon stubs, use the last overload.
+  /**
+   * @deprecated Install by external ID instead, with `installBundle(connection, { connection, ExternalId })`.
+   * This form sends the package bundle version ID, resolving an alias from `project`, and the development org.
+   */
+  public static installBundle(
     connection: Connection,
     project: SfProject,
-    options: BundleInstallOptions
+    options: LegacyBundleInstallOptions
+  ): Promise<BundleSObjects.PkgBundleVersionInstallReqResult>;
+  /**
+   * Installs a package bundle version by its external ID, a UUID. Needs API version 69.0 or later.
+   */
+  public static installBundle(
+    connection: Connection,
+    options: BundleInstallByExternalIdOptions
+  ): Promise<BundleSObjects.PkgBundleVersionInstallReqResult>;
+  public static async installBundle(
+    connection: Connection,
+    ...args: [SfProject, LegacyBundleInstallOptions] | [BundleInstallByExternalIdOptions]
   ): Promise<BundleSObjects.PkgBundleVersionInstallReqResult> {
-    const packageBundleVersionId = PackageBundleInstall.parsePackageBundleVersionId(
-      options.PackageBundleVersion,
-      project
-    );
+    const options = args.length === 1 ? args[0] : args[1];
+    const request =
+      args.length === 1
+        ? PackageBundleInstall.externalIdInstallRequest(connection, args[0])
+        : PackageBundleInstall.versionInstallRequest(args[0], args[1]);
 
-    const request: BundleSObjects.PkgBundleVersionInstallReq = {
-      PackageBundleVersionId: packageBundleVersionId,
-      DevelopmentOrganization: options.DevelopmentOrganization,
-    };
     let installResult;
     try {
       installResult = await connection.tooling.sobject('PkgBundleVersionInstallReq').create(request);
@@ -125,6 +149,29 @@ export class PackageBundleInstall {
 
     // When not polling, query the actual status from the server to get accurate information
     return PackageBundleInstall.getInstallStatus(installResult.id, connection);
+  }
+
+  private static externalIdInstallRequest(
+    connection: Connection,
+    options: BundleInstallByExternalIdOptions
+  ): BundleSObjects.PkgBundleVersionInstallReq {
+    if (!supportsExternalId(connection)) {
+      throw messages.createError('apiVersionTooLow', [EXTERNAL_ID_MIN_API_VERSION]);
+    }
+    if (!UUID_PATTERN.test(options.ExternalId)) {
+      throw messages.createError('invalidExternalId', [options.ExternalId]);
+    }
+    return { ExternalId: options.ExternalId };
+  }
+
+  private static versionInstallRequest(
+    project: SfProject,
+    options: LegacyBundleInstallOptions
+  ): BundleSObjects.PkgBundleVersionInstallReq {
+    return {
+      PackageBundleVersionId: PackageBundleInstall.parsePackageBundleVersionId(options.PackageBundleVersion, project),
+      DevelopmentOrganization: options.DevelopmentOrganization,
+    };
   }
 
   private static parsePackageBundleVersionId(packageBundleVersion: string, project: SfProject): string {

@@ -266,5 +266,80 @@ describe('PackageBundleInstall', () => {
       expect(result.InstallStatus).to.equal(BundleSObjects.PkgBundleVersionInstallReqStatus.error);
       expect(result.ValidationError).to.equal('Multiple validation errors encountered');
     });
+
+    describe('ExternalId', () => {
+      const installRequestId = '1Z50x0000000000000';
+      const externalId = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
+      let queries: string[];
+
+      const stubQuery = (record: Record<string, unknown>): void => {
+        queries = [];
+        Object.assign(connection, {
+          autoFetchQuery: (soql: string) => {
+            queries.push(soql);
+            return Promise.resolve({ records: [record] });
+          },
+        });
+      };
+
+      it('selects and returns ExternalId on API 69.0+', async () => {
+        connection.setApiVersion('69.0');
+        stubQuery({
+          Id: installRequestId,
+          InstallStatus: BundleSObjects.PkgBundleVersionInstallReqStatus.success,
+          PackageBundleVersionId: '1Q80x0000000000001',
+          DevelopmentOrganization: null,
+          ExternalId: externalId,
+          ValidationError: null,
+          CreatedDate: '2027-01-15T00:00:00.000+0000',
+          CreatedById: '0050x0000000000001',
+        });
+
+        const result = await PackageBundleInstall.getInstallStatus(installRequestId, connection);
+
+        expect(queries).to.have.length(1);
+        expect(queries[0]).to.match(/^SELECT [^]*\bExternalId\b[^]* FROM PkgBundleVersionInstallReq /);
+        expect(result.ExternalId).to.equal(externalId);
+      });
+
+      it('omits ExternalId below API 69.0', async () => {
+        connection.setApiVersion('68.0');
+        stubQuery({
+          Id: installRequestId,
+          InstallStatus: BundleSObjects.PkgBundleVersionInstallReqStatus.success,
+          PackageBundleVersionId: '1Q80x0000000000001',
+          DevelopmentOrganization: '00D0x0000000000001',
+          ValidationError: null,
+          CreatedDate: '2026-11-15T00:00:00.000+0000',
+          CreatedById: '0050x0000000000001',
+        });
+
+        const result = await PackageBundleInstall.getInstallStatus(installRequestId, connection);
+
+        expect(queries).to.have.length(1);
+        expect(queries[0]).to.not.include('ExternalId');
+        expect(result).to.not.have.property('ExternalId');
+        expect(result.DevelopmentOrganization).to.equal('00D0x0000000000001');
+      });
+
+      it('omits ExternalId when the server returns null', async () => {
+        connection.setApiVersion('69.0');
+        stubQuery({
+          Id: installRequestId,
+          InstallStatus: BundleSObjects.PkgBundleVersionInstallReqStatus.success,
+          PackageBundleVersionId: '1Q80x0000000000001',
+          DevelopmentOrganization: '00D0x0000000000001',
+          ExternalId: null,
+          ValidationError: null,
+          CreatedDate: '2026-11-15T00:00:00.000+0000',
+          CreatedById: '0050x0000000000001',
+        });
+
+        const result = await PackageBundleInstall.getInstallStatus(installRequestId, connection);
+
+        expect(result).to.not.have.property('ExternalId');
+        expect(result.DevelopmentOrganization).to.equal('00D0x0000000000001');
+      });
+    });
   });
 });

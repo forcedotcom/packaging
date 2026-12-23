@@ -270,5 +270,38 @@ describe('bundleInstallList', () => {
       expect(statuses).to.be.an('array');
       expect(statuses).to.have.length(0);
     });
+
+    it('selects and returns ExternalId on API 69.0+', async () => {
+      const externalId = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
+      connection.setApiVersion('69.0');
+      const urls: string[] = [];
+
+      testContext.fakeConnectionRequest = (request: AnyJson): Promise<AnyJson> => {
+        urls.push(decodeURIComponent(ensureString(ensureJsonMap(request).url)));
+        return Promise.resolve({
+          done: true,
+          totalSize: 1,
+          records: [
+            {
+              Id: '1Z5000000000001',
+              InstallStatus: BundleSObjects.PkgBundleVersionInstallReqStatus.success,
+              PackageBundleVersionId: '1Q8000000000001',
+              DevelopmentOrganization: null,
+              ExternalId: externalId,
+              ValidationError: null,
+              CreatedDate: '2027-01-15T00:00:00.000+0000',
+              CreatedById: '005000000000001',
+            },
+          ],
+        });
+      };
+
+      const statuses = await PackageBundleInstall.getInstallStatuses(connection);
+
+      expect(urls).to.have.length(1);
+      expect(urls[0]).to.match(/SELECT [^]*\bExternalId\b[^]* FROM PkgBundleVersionInstallReq/);
+      expect(statuses).to.have.length(1);
+      expect(statuses[0].ExternalId).to.equal(externalId);
+    });
   });
 });

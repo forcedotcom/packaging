@@ -99,11 +99,6 @@
       "count": 1
     }
   },
-  "test/package/bundleInstall.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/package/bundleInstallList.test.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 5

@@ -39,9 +39,24 @@ export type BundleVersionCreateOptions = {
   };
 };
 
-export type BundleInstallOptions = {
+export type BundleInstallByExternalIdOptions = {
+  connection: Connection;
+  /** External ID (a UUID) of the package bundle version to install. */
+  ExternalId: string;
+  polling?: {
+    timeout: Duration;
+    frequency: Duration;
+  };
+};
+
+/**
+ * @deprecated Install by external ID instead, with
+ * `PackageBundleInstall.installBundle(connection, { connection, ExternalId })`.
+ */
+export type LegacyBundleInstallOptions = {
   connection: Connection;
   project: SfProject;
+  /** Package bundle version ID, or an alias from the project's packageBundleAliases. */
   PackageBundleVersion: string;
   DevelopmentOrganization: string;
   polling?: {
@@ -49,6 +64,8 @@ export type BundleInstallOptions = {
     frequency: Duration;
   };
 };
+
+export type BundleInstallOptions = BundleInstallByExternalIdOptions | LegacyBundleInstallOptions;
 
 export type BundleUninstallOptions = {
   connection: Connection;

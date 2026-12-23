@@ -165,14 +165,18 @@ export namespace BundleSObjects {
     ValidationError?: string;
   } & Schema;
 
-  export type PkgBundleVersionInstallReq = {
-    PackageBundleVersionId: string;
-    DevelopmentOrganization: string;
-  };
+  /** Create payload. The PackageBundleVersionId and DevelopmentOrganization form is deprecated; send ExternalId. */
+  export type PkgBundleVersionInstallReq =
+    | { ExternalId: string }
+    | { PackageBundleVersionId: string; DevelopmentOrganization: string };
 
-  export type PkgBundleVersionInstallReqResult = PkgBundleVersionInstallReq & {
+  export type PkgBundleVersionInstallReqResult = {
     Id: string;
     InstallStatus: PkgBundleVersionInstallReqStatus;
+    PackageBundleVersionId: string;
+    DevelopmentOrganization: string;
+    /** Present only when the server returned one (API 69.0 and later). */
+    ExternalId?: string;
     ValidationError: string;
     CreatedDate: string;
     CreatedById: string;
@@ -183,6 +187,7 @@ export namespace BundleSObjects {
     InstallStatus: BundleSObjects.PkgBundleVersionInstallReqStatus;
     PackageBundleVersionId: string;
     DevelopmentOrganization: string;
+    ExternalId?: string | null;
     ValidationError: string;
     CreatedDate: string;
     CreatedById: string;
