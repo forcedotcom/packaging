@@ -1,3 +1,12 @@
+## [5.1.2](https://github.com/forcedotcom/packaging/compare/5.1.1...5.1.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** bump http-cache-semantics from 4.2.0 to 4.3.0 ([79d334e](https://github.com/forcedotcom/packaging/commit/79d334e1bd452c96a222ce87946d24366ec6121e))
+
+
+
 ## [5.1.1](https://github.com/forcedotcom/packaging/compare/5.1.0...5.1.1) (2026-12-16)
 
 
