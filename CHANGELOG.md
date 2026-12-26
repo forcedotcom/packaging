@@ -1,3 +1,12 @@
+## [5.1.3](https://github.com/forcedotcom/packaging/compare/5.1.2...5.1.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** bump @salesforce/kit from 4.0.0 to 4.0.12 ([2049127](https://github.com/forcedotcom/packaging/commit/2049127650021cc301d9a9e1de4813a5b6224cf8))
+
+
+
 ## [5.1.2](https://github.com/forcedotcom/packaging/compare/5.1.1...5.1.2) (2026-12-24)
 
 
