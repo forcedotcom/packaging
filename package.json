@@ -44,7 +44,7 @@
   "dependencies": {
     "@jsforce/jsforce-node": "^3.13.1",
     "@salesforce/core": "^9.1.10",
-    "@salesforce/kit": "^4.0.0",
+    "@salesforce/kit": "^4.0.12",
     "@salesforce/schemas": "^1.10.3",
     "@salesforce/source-deploy-retrieve": "^13.3.1",
     "@salesforce/ts-types": "^3.2.4",
