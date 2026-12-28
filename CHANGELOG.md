@@ -1,3 +1,12 @@
+# [5.2.0](https://github.com/forcedotcom/packaging/compare/5.1.3...5.2.0) (2026-12-28)
+
+
+### Features
+
+* send definitionFileProvided in package2-descriptor.json ([ad781f3](https://github.com/forcedotcom/packaging/commit/ad781f321ad5b607cad3c618c64b990875d1cf3c))
+
+
+
 ## [5.1.3](https://github.com/forcedotcom/packaging/compare/5.1.2...5.1.3) (2026-12-26)
 
 
