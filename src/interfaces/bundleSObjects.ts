@@ -165,14 +165,28 @@ export namespace BundleSObjects {
     ValidationError?: string;
   } & Schema;
 
+  /**
+   * @deprecated Orgs on newer releases reject this create payload. Send `PkgBundleVersionInstallByExternalIdReq`
+   * instead.
+   */
   export type PkgBundleVersionInstallReq = {
     PackageBundleVersionId: string;
     DevelopmentOrganization: string;
   };
 
-  export type PkgBundleVersionInstallReqResult = PkgBundleVersionInstallReq & {
+  /** Create payload for an install by external ID. Needs API version 69.0 or later. */
+  export type PkgBundleVersionInstallByExternalIdReq = {
+    ExternalId: string;
+  };
+
+  export type PkgBundleVersionInstallReqResult = {
     Id: string;
     InstallStatus: PkgBundleVersionInstallReqStatus;
+    PackageBundleVersionId: string;
+    /** Empty when the server returns none, as for installs by external ID. */
+    DevelopmentOrganization: string;
+    /** Present only when the server returned one (API 69.0 and later). */
+    ExternalId?: string;
     ValidationError: string;
     CreatedDate: string;
     CreatedById: string;
@@ -183,6 +197,7 @@ export namespace BundleSObjects {
     InstallStatus: BundleSObjects.PkgBundleVersionInstallReqStatus;
     PackageBundleVersionId: string;
     DevelopmentOrganization: string;
+    ExternalId?: string | null;
     ValidationError: string;
     CreatedDate: string;
     CreatedById: string;
