@@ -36,6 +36,7 @@ export type QueryRecord = Schema & {
   MajorVersion: string;
   MinorVersion: string;
   IsReleased: boolean;
+  ExternalId?: string | null;
   Ancestor?: {
     Id: string;
     PackageBundle?: {
@@ -96,6 +97,8 @@ export namespace BundleSObjects {
     MinorVersion: string;
     Ancestor: Nullable<BundleVersion>;
     IsReleased: boolean;
+    /** Present only when the server returned one (API 67.0 and later). */
+    ExternalId?: string;
     CreatedDate: string;
     CreatedById: string;
     LastModifiedDate: string;

@@ -102,4 +102,59 @@ describe('bundleVersionList', () => {
       expect(bundles).to.deep.equal([mockBundleVersion]);
     });
   });
+
+  describe('external ID', () => {
+    const externalId = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
+    const record = (extra: Record<string, unknown>) => ({
+      Id: '1Q8000000000001',
+      PackageBundle: { Id: '1Q7000000000001', BundleName: 'testBundle', IsDeleted: false },
+      VersionName: 'testBundle@1.0',
+      MajorVersion: '1',
+      MinorVersion: '0',
+      IsReleased: true,
+      Ancestor: null,
+      ...extra,
+    });
+    let urls: string[];
+
+    const fakeQuery = (records: unknown[]) => {
+      urls = [];
+      testContext.fakeConnectionRequest = (request: AnyJson): Promise<AnyJson> => {
+        urls.push(decodeURIComponent(ensureString(ensureJsonMap(request).url)));
+        return Promise.resolve({ done: true, totalSize: records.length, records } as AnyJson);
+      };
+    };
+
+    it('selects and returns ExternalId on API 67.0+', async () => {
+      connection.setApiVersion('67.0');
+      fakeQuery([record({ ExternalId: externalId })]);
+
+      const bundles = await PackageBundleVersion.list(connection);
+
+      expect(urls).to.have.length(1);
+      expect(urls[0]).to.match(/SELECT [^]*\bExternalId\b[^]* FROM PackageBundleVersion/);
+      expect(bundles[0].ExternalId).to.equal(externalId);
+    });
+
+    it('omits ExternalId below API 67.0', async () => {
+      connection.setApiVersion('66.0');
+      fakeQuery([record({})]);
+
+      const bundles = await PackageBundleVersion.list(connection);
+
+      expect(urls).to.have.length(1);
+      expect(urls[0]).to.match(/SELECT .* FROM PackageBundleVersion/);
+      expect(urls[0]).to.not.include('ExternalId');
+      expect(bundles[0]).to.not.have.property('ExternalId');
+    });
+
+    it('leaves ExternalId out when the server returns null', async () => {
+      connection.setApiVersion('67.0');
+      fakeQuery([record({ ExternalId: null })]);
+
+      const bundles = await PackageBundleVersion.list(connection);
+
+      expect(bundles[0]).to.not.have.property('ExternalId');
+    });
+  });
 });

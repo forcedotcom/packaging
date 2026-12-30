@@ -34,6 +34,42 @@ import { PackageBundleVersionCreate } from './packageBundleVersionCreate';
 Messages.importMessagesDirectory(__dirname);
 const bundleVersionMessages = Messages.loadMessages('@salesforce/packaging', 'bundle_version');
 
+// PackageBundleVersion.ExternalId exists from API version 67.0.
+const BUNDLE_VERSION_EXTERNAL_ID_MIN_API_VERSION = '67.0';
+
+const bundleVersionFields = (connection: Connection): string =>
+  [
+    'Id',
+    'PackageBundle.Id',
+    'PackageBundle.BundleName',
+    'VersionName',
+    'MajorVersion',
+    'MinorVersion',
+    'IsReleased',
+    ...(Number(connection.getApiVersion()) >= Number(BUNDLE_VERSION_EXTERNAL_ID_MIN_API_VERSION) ? ['ExternalId'] : []),
+    'PackageBundle.Description',
+    'PackageBundle.IsDeleted',
+    'PackageBundle.CreatedDate',
+    'PackageBundle.CreatedById',
+    'PackageBundle.LastModifiedDate',
+    'PackageBundle.LastModifiedById',
+    'PackageBundle.SystemModstamp',
+    'Ancestor.Id',
+    'Ancestor.PackageBundle.Id',
+    'Ancestor.PackageBundle.BundleName',
+    'Ancestor.VersionName',
+    'Ancestor.MajorVersion',
+    'Ancestor.MinorVersion',
+    'Ancestor.IsReleased',
+    'Ancestor.PackageBundle.Description',
+    'Ancestor.PackageBundle.IsDeleted',
+    'Ancestor.PackageBundle.CreatedDate',
+    'Ancestor.PackageBundle.CreatedById',
+    'Ancestor.PackageBundle.LastModifiedDate',
+    'Ancestor.PackageBundle.LastModifiedById',
+    'Ancestor.PackageBundle.SystemModstamp',
+  ].join(', ');
+
 export class PackageBundleVersion {
   public static async create(
     options: BundleVersionCreateOptions
@@ -140,7 +176,7 @@ export class PackageBundleVersion {
   }
 
   public static async report(connection: Connection, id: string): Promise<BundleSObjects.BundleVersion | null> {
-    const query = `SELECT Id, PackageBundle.Id, PackageBundle.BundleName, VersionName, MajorVersion, MinorVersion, IsReleased, PackageBundle.Description, PackageBundle.IsDeleted, PackageBundle.CreatedDate, PackageBundle.CreatedById, PackageBundle.LastModifiedDate, PackageBundle.LastModifiedById, PackageBundle.SystemModstamp, Ancestor.Id, Ancestor.PackageBundle.Id, Ancestor.PackageBundle.BundleName, Ancestor.VersionName, Ancestor.MajorVersion, Ancestor.MinorVersion, Ancestor.IsReleased, Ancestor.PackageBundle.Description, Ancestor.PackageBundle.IsDeleted, Ancestor.PackageBundle.CreatedDate, Ancestor.PackageBundle.CreatedById, Ancestor.PackageBundle.LastModifiedDate, Ancestor.PackageBundle.LastModifiedById, Ancestor.PackageBundle.SystemModstamp FROM PackageBundleVersion WHERE Id = '${id}'`;
+    const query = `SELECT ${bundleVersionFields(connection)} FROM PackageBundleVersion WHERE Id = '${id}'`;
     const queryResult = await connection.autoFetchQuery<QueryRecord>(query, { tooling: true });
     return queryResult.records.length > 0
       ? PackageBundleVersion.mapRecordToBundleVersion(queryResult.records[0])
@@ -148,8 +184,7 @@ export class PackageBundleVersion {
   }
 
   public static async list(connection: Connection): Promise<BundleSObjects.BundleVersion[]> {
-    const query =
-      'SELECT Id, PackageBundle.Id, PackageBundle.BundleName, VersionName, MajorVersion, MinorVersion, IsReleased, PackageBundle.Description, PackageBundle.IsDeleted, PackageBundle.CreatedDate, PackageBundle.CreatedById, PackageBundle.LastModifiedDate, PackageBundle.LastModifiedById, PackageBundle.SystemModstamp, Ancestor.Id, Ancestor.PackageBundle.Id, Ancestor.PackageBundle.BundleName, Ancestor.VersionName, Ancestor.MajorVersion, Ancestor.MinorVersion, Ancestor.IsReleased, Ancestor.PackageBundle.Description, Ancestor.PackageBundle.IsDeleted, Ancestor.PackageBundle.CreatedDate, Ancestor.PackageBundle.CreatedById, Ancestor.PackageBundle.LastModifiedDate, Ancestor.PackageBundle.LastModifiedById, Ancestor.PackageBundle.SystemModstamp FROM PackageBundleVersion';
+    const query = `SELECT ${bundleVersionFields(connection)} FROM PackageBundleVersion`;
     const queryResult = await connection.autoFetchQuery<QueryRecord>(query, { tooling: true });
     return queryResult.records.map((record) => PackageBundleVersion.mapRecordToBundleVersion(record));
   }
@@ -286,6 +321,7 @@ export class PackageBundleVersion {
       LastModifiedById: record.PackageBundle?.LastModifiedById ?? '',
       Ancestor: record.Ancestor?.Id ? PackageBundleVersion.mapAncestor(record.Ancestor) : null,
       IsReleased: record.IsReleased ?? false,
+      ...(record.ExternalId ? { ExternalId: record.ExternalId } : {}),
     };
   }
 
