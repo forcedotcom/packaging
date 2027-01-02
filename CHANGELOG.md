@@ -1,3 +1,12 @@
+## [5.2.2](https://github.com/forcedotcom/packaging/compare/5.2.1...5.2.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** bump js-yaml from 3.15.2 to 3.16.1 ([cbc01aa](https://github.com/forcedotcom/packaging/commit/cbc01aa43fa25b07b687bc5f334410b29ec0669f))
+
+
+
 ## [5.2.1](https://github.com/forcedotcom/packaging/compare/5.2.0...5.2.1) (2027-01-02)
 
 
