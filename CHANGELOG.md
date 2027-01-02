@@ -1,3 +1,12 @@
+## [5.2.3](https://github.com/forcedotcom/packaging/compare/5.2.2...5.2.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** bump @salesforce/source-deploy-retrieve ([735c2b7](https://github.com/forcedotcom/packaging/commit/735c2b7bf54e2f2ceae587154438698a995d49a6))
+
+
+
 ## [5.2.2](https://github.com/forcedotcom/packaging/compare/5.2.1...5.2.2) (2027-01-02)
 
 
