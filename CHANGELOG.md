@@ -1,3 +1,12 @@
+## [5.2.1](https://github.com/forcedotcom/packaging/compare/5.2.0...5.2.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** bump @salesforce/core from 9.1.10 to 9.8.3 ([a4584b7](https://github.com/forcedotcom/packaging/commit/a4584b7f33485dc8a911bfe94aada162602be5f5))
+
+
+
 # [5.2.0](https://github.com/forcedotcom/packaging/compare/5.1.3...5.2.0) (2026-12-28)
 
 
